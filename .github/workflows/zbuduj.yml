@@ -7,8 +7,11 @@ on:
 
 jobs:
   ipa:
-    # Mac z procesorem Intel: krótsza kolejka niż przy komputerach z procesorem Apple.
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -32,6 +35,11 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: DPFInsignia
+          name: DPFInsignia-${{ matrix.os }}
           path: DPFInsignia.ipa
           if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo dziala
