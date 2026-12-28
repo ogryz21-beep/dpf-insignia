@@ -1,0 +1,36 @@
+# Buduje aplikację na komputerze Mac w chmurze GitHuba.
+# Wynik: plik DPFInsignia.ipa do pobrania na dole strony z przebiegiem (Artifacts).
+name: Zbuduj aplikacje
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Budowanie
+        run: |
+          PROJECT=$(find . -name DPFInsignia.xcodeproj -not -path './build/*' | head -1)
+          xcodebuild build \
+            -project "$PROJECT" \
+            -scheme DPFInsignia \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Pakowanie do pliku IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/DPFInsignia.app Payload/
+          zip -qry DPFInsignia.ipa Payload
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: DPFInsignia
+          path: DPFInsignia.ipa
+          if-no-files-found: error
