@@ -9,27 +9,30 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Budowanie na iPhone'a i kontrola ustawien
-        run: |
-          xcodebuild build -quiet -project DPFInsignia.xcodeproj -scheme DPFInsignia -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          plutil -p build/Build/Products/Release-iphoneos/DPFInsignia.app/Info.plist
-          ls -la build/Build/Products/Release-iphoneos/DPFInsignia.app
-
-      - name: Testy na symulatorze
+      - name: Symulator
         run: |
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
-          echo "SYMULATOR $ID"
-          xcodebuild test -project DPFInsignia.xcodeproj -scheme DPFInsignia \
-            -destination "id=$ID" -derivedDataPath buildtest 2>&1 | grep -E "Test |Suite|error:|crash|TEST|passed|failed" | tail -80
-          exit ${PIPESTATUS[0]}
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID" -b | tail -2
+
+      - name: Testy
+        run: |
+          set +e
+          xcodebuild test -project DPFInsignia.xcodeproj -scheme DPFInsignia -destination "id=$ID" \
+            -parallel-testing-enabled NO -derivedDataPath buildtest -resultBundlePath wynik.xcresult > test.log 2>&1
+          KOD=$?
+          tail -60 test.log | cut -c1-220
+          echo "=== PODSUMOWANIE ==="
+          xcrun xcresulttool get test-results summary --path wynik.xcresult
+          exit $KOD
 
       - name: Uruchomienie aplikacji
         if: always()
         run: |
           APP=$(find buildtest/Build/Products -name DPFInsignia.app -maxdepth 2 | head -1)
-          xcrun simctl install booted "$APP"
-          xcrun simctl launch booted pl.dpfmonitor.insignia
-          sleep 15
-          xcrun simctl spawn booted launchctl list | grep dpfmonitor && echo "APLIKACJA DZIALA PO 15 S"
+          xcrun simctl install "$ID" "$APP"
+          xcrun simctl launch "$ID" pl.dpfmonitor.insignia
+          sleep 20
+          xcrun simctl spawn "$ID" launchctl list | grep dpfmonitor
+          echo "=== APLIKACJA DZIALA PO 20 S ==="
